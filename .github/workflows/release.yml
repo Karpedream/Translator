@@ -1,0 +1,33 @@
+name: Release
+
+# Push a tag such as v1.0.0 to publish the installer. Pushing the same tag again replaces it.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the installer
+        run: scripts/make-dmg.sh "${GITHUB_REF_NAME#v}" "$GITHUB_RUN_NUMBER"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" build/Translator.dmg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" build/Translator.dmg --verify-tag --generate-notes --title "Translator ${GITHUB_REF_NAME#v}"
+          fi

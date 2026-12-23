@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # UI tests are not run here: they need permission to control the mouse and keyboard.
+      - name: Build and run unit tests
+        shell: bash # Turns on pipefail, so a failed test is not hidden by tee
+        run: |
+          xcodebuild test -project translator.xcodeproj -scheme translator \
+            -only-testing:translatorTests -parallel-testing-enabled NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO \
+            2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Show why it failed
+        if: failure()
+        run: |
+          grep -E -A2 'recorded an issue|error:' "$RUNNER_TEMP/test.log" | head -40 > "$RUNNER_TEMP/reason.txt" || true
+          # GitHub shows ::error:: lines on the run page; %0A is a line break.
+          echo "::error::$(sed 's/%/%25/g' "$RUNNER_TEMP/reason.txt" | awk '{printf "%s%%0A", $0}')"
